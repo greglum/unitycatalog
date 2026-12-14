@@ -8,7 +8,7 @@
 | **schema\_name** | **String** | Name of parent schema relative to its parent catalog. | [default to null] |
 | **table\_type** | [**TableType**](TableType.md) |  | [default to null] |
 | **data\_source\_format** | [**DataSourceFormat**](DataSourceFormat.md) |  | [optional] [default to null] |
-| **columns** | [**List**](ColumnInfo.md) | The array of __ColumnInfo__ definitions of the table&#39;s columns. | [default to null] |
+| **columns** | [**List**](ColumnInfo.md) | The array of __ColumnInfo__ definitions of the table&#39;s columns. Each column must set name, type_text, type_json, type_name and position. | [default to null] |
 | **storage\_location** | **String** | Storage root URL for external table | [optional] [default to null] |
 | **comment** | **String** | User-provided free-form text description. | [optional] [default to null] |
 | **properties** | **Map** | A map of key-value properties attached to the securable. | [optional] [default to null] |

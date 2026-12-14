@@ -1839,13 +1839,13 @@ components:
       type: object
       properties:
         name:
-          description: Name of Column.
+          description: Name of Column. Required on each column when you create a table or commit a schema.
           type: string
         type_text:
-          description: Full data type specification as SQL/catalogString text.
+          description: Full data type specification as SQL/catalogString text. Required on each column when you create a table or commit a schema.
           type: string
         type_json:
-          description: Full data type specification, JSON-serialized.
+          description: Full data type specification, JSON-serialized. Required on each column when you create a table or commit a schema.
           type: string
         type_name:
           $ref: '#/components/schemas/ColumnTypeName'
@@ -1861,7 +1861,7 @@ components:
           description: Format of IntervalType.
           type: string
         position:
-          description: Ordinal position of column (starting at position 0).
+          description: Ordinal position of column (starting at position 0). Required on each column when you create a table or commit a schema.
           type: integer
           format: int32
         comment:
@@ -1973,7 +1973,7 @@ components:
         data_source_format:
           $ref: '#/components/schemas/DataSourceFormat'
         columns:
-          description: The array of __ColumnInfo__ definitions of the table's columns.
+          description: The array of __ColumnInfo__ definitions of the table's columns. Each column must set name, type_text, type_json, type_name and position.
           type: array
           items:
             $ref: '#/components/schemas/ColumnInfo'
@@ -3550,7 +3550,7 @@ components:
           items:
             $ref: '#/components/schemas/ColumnInfo'
           maxItems: 32768
-          description: The array of column descriptions.
+          description: The array of column descriptions. Each column must set name, type_text, type_json, type_name and position.
     DeltaCommitInfo:
       type: object
       description: Represents a Delta commit version.
