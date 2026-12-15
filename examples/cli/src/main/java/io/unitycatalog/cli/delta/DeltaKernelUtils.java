@@ -12,7 +12,6 @@ import io.delta.kernel.engine.Engine;
 import io.delta.kernel.internal.SnapshotImpl;
 // Kernel has no public JSON type deserializer for GeometryType/GeographyType yet.
 import io.delta.kernel.internal.types.DataTypeJsonSerDe;
-import io.delta.kernel.transaction.CreateTableTransactionBuilder;
 import io.delta.kernel.types.BasePrimitiveType;
 import io.delta.kernel.types.DataType;
 import io.delta.kernel.types.DecimalType;
@@ -74,17 +73,13 @@ public class DeltaKernelUtils {
       TransactionCommitResult commitResult;
       if (tableId != null) {
         // Catalog-managed table: use UCCatalogManagedClient for coordinated commits.
-        CreateTableTransactionBuilder txBuilder =
+        commitResult =
             catalogManagedClient(serverUrl, authToken)
                 // Unity Catalog takes the table's own s3:// URI; fs.s3.impl serves it.
-                .buildCreateTableTransaction(tableId, tablePath, tableSchema, ENGINE_INFO);
-        if (userProperties != null) {
-          // User properties are added to the kernel's required ones; a conflicting value for a
-          // required key is rejected, and the returned properties reflect the actual state.
-          txBuilder.withTableProperties(userProperties);
-        }
-        commitResult =
-            txBuilder
+                .buildCreateTableTransaction(tableId, tablePath, tableSchema, ENGINE_INFO)
+                // User properties are added to the kernel's required ones; a conflicting value for
+                // a required key is rejected, and the returned properties reflect the actual state.
+                .withTableProperties(userProperties == null ? Map.of() : userProperties)
                 .build(engine)
                 .commit(engine, CloseableIterable.emptyIterable() /* dataActions */);
         LOGGER.info(

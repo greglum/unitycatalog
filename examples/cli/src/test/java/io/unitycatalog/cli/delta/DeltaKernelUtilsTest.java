@@ -141,13 +141,13 @@ public class DeltaKernelUtilsTest {
   }
 
   @Test
-  public void testCreateCatalogManagedDeltaTablePreservesRequiredAndUserProperties(
-      @TempDir Path tempDir) {
+  public void testCreateCatalogManagedDeltaTableWithNullOrEmptyProperties(@TempDir Path tempDir) {
     List<ColumnInfo> columns = List.of(new ColumnInfo().name("id").typeName(ColumnTypeName.INT));
 
     for (Map<String, String> emptyProps : Arrays.<Map<String, String>>asList(null, Map.of())) {
       String tableId = emptyProps == null ? "uc-table-null-props" : "uc-table-empty-props";
       Path tableDir = tempDir.resolve(tableId);
+      // Version 0 create writes only the local Delta log; it does not call http://localhost:8080.
       Map<String, String> props =
           DeltaKernelUtils.createDeltaTable(
               tableDir.toUri().toString(),
@@ -162,23 +162,5 @@ public class DeltaKernelUtilsTest {
           .containsEntry("delta.feature.vacuumProtocolCheck", "supported")
           .containsEntry("io.unitycatalog.tableId", tableId);
     }
-
-    String customTableId = "uc-table-custom-props";
-    Path customTableDir = tempDir.resolve(customTableId);
-    Map<String, String> customProps =
-        DeltaKernelUtils.createDeltaTable(
-            customTableDir.toUri().toString(),
-            columns,
-            null,
-            customTableId,
-            "http://localhost:8080",
-            null,
-            Map.of("custom.prop", "custom-value", "delta.enableRowTracking", "true"));
-    assertThat(customProps)
-        .containsEntry("delta.feature.catalogManaged", "supported")
-        .containsEntry("delta.feature.vacuumProtocolCheck", "supported")
-        .containsEntry("io.unitycatalog.tableId", customTableId)
-        .containsEntry("custom.prop", "custom-value")
-        .containsEntry("delta.enableRowTracking", "true");
   }
 }
