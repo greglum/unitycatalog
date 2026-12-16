@@ -1,8 +1,9 @@
-use connectrpc::{RequestContext, Response, ServiceRequest, ServiceResult};
-use serde_json::{json, Value};
+use connectrpc::{ConnectError, RequestContext, Response, ServiceRequest, ServiceResult};
+use serde_json::{json, Map, Value};
 
 use super::{object_full_name, page_query, scalar_type, UiRpc};
 use crate::mapping;
+use crate::proto::uc::v1::__buffa::view::FunctionParameterInputView;
 use crate::proto::uc::v1::*;
 use crate::upstream::path_segment;
 
@@ -61,20 +62,8 @@ impl FunctionService for UiRpc {
             .parameters
             .iter()
             .enumerate()
-            .map(|(position, parameter)| {
-                let data_type = scalar_type(parameter.type_name)?;
-                Ok(json!({
-                    "name": parameter.name,
-                    "type_text": data_type.text,
-                    "type_json": json!({ "type": data_type.spark_json }).to_string(),
-                    "type_name": data_type.name,
-                    "position": position,
-                    "parameter_mode": "IN",
-                    "parameter_type": "PARAM",
-                    "comment": parameter.comment,
-                }))
-            })
-            .collect::<Result<Vec<Value>, connectrpc::ConnectError>>()?;
+            .map(|(position, parameter)| parameter_value(position, parameter))
+            .collect::<Result<Vec<_>, _>>()?;
         let return_type = scalar_type(request.return_type)?;
         let mut body = json!({
             "name": request.function.name,
@@ -121,5 +110,104 @@ impl FunctionService for UiRpc {
             )
             .await?;
         Ok(Response::new(DeleteFunctionResponse::default()))
+    }
+}
+
+fn parameter_value(
+    position: usize,
+    parameter: &FunctionParameterInputView<'_>,
+) -> Result<Value, ConnectError> {
+    let data_type = scalar_type(parameter.type_name)?;
+    let mut metadata = Map::new();
+    if let Some(comment) = &parameter.comment {
+        metadata.insert("comment".to_string(), json!(comment));
+    }
+    let type_json = json!({
+        "name": parameter.name,
+        "type": data_type.spark_json,
+        "nullable": true,
+        "metadata": metadata,
+    })
+    .to_string();
+    Ok(json!({
+        "name": parameter.name,
+        "type_text": data_type.text,
+        "type_json": type_json,
+        "type_name": data_type.name,
+        "position": position,
+        "parameter_mode": "IN",
+        "parameter_type": "PARAM",
+        "comment": parameter.comment,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parameter_value_emits_spark_struct_field() {
+        let cases = [
+            (
+                ColumnTypeName::Int,
+                None,
+                "INT",
+                "int",
+                "integer",
+                json!({}),
+            ),
+            (
+                ColumnTypeName::String,
+                Some("Display name"),
+                "STRING",
+                "string",
+                "string",
+                json!({ "comment": "Display name" }),
+            ),
+            (
+                ColumnTypeName::String,
+                Some(""),
+                "STRING",
+                "string",
+                "string",
+                json!({ "comment": "" }),
+            ),
+        ];
+
+        for (position, (type_name, comment, uc_type, type_text, spark_type, metadata)) in
+            cases.into_iter().enumerate()
+        {
+            let parameter = FunctionParameterInputView {
+                name: "arg",
+                type_name: type_name.into(),
+                comment,
+                ..Default::default()
+            };
+            let mut value = parameter_value(position, &parameter).unwrap();
+            let type_json = value.as_object_mut().unwrap().remove("type_json").unwrap();
+            let field: Value = serde_json::from_str(type_json.as_str().unwrap()).unwrap();
+
+            assert_eq!(
+                value,
+                json!({
+                    "name": "arg",
+                    "type_text": type_text,
+                    "type_name": uc_type,
+                    "position": position,
+                    "parameter_mode": "IN",
+                    "parameter_type": "PARAM",
+                    "comment": comment,
+                })
+            );
+            assert_eq!(
+                field,
+                json!({
+                    "name": "arg",
+                    "type": spark_type,
+                    "nullable": true,
+                    "metadata": metadata,
+                })
+            );
+        }
     }
 }
