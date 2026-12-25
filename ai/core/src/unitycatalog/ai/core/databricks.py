@@ -313,7 +313,7 @@ class DatabricksFunctionClient(BaseFunctionClient):
 
             - var args and kwargs are not supported. All arguments must be explicitly defined in the function signature.
 
-        2. **Google Docstring Guidelines**:
+        2. **Docstring Guidelines**:
             - It is required to include detailed Python docstrings in your function to provide additional context.
             The docstrings will be used to auto-generate parameter descriptions and a function-level comment.
 
@@ -321,12 +321,16 @@ class DatabricksFunctionClient(BaseFunctionClient):
             to describe the function's purpose. This description will be used as the function-level comment in the UC function.
             The description **must** be included in the first portion of the docstring prior to any argument descriptions.
 
-            - **Parameter descriptions** are optional but recommended. If provided, they should be included in the
-            Google-style docstring. The parameter descriptions will be used to auto-generate detailed descriptions for
-            each parameter in the UC function. The additional context provided by these argument descriptions can be
-            useful for agent applications to understand context of the arguments and their purpose.
+            - **Parameter descriptions** are optional but recommended. If provided, they should follow Google-style
+            docstring conventions or reST field lists. The parameter descriptions will be used to auto-generate detailed
+            descriptions for each parameter in the UC function. The additional context provided by these argument
+            descriptions can be useful for agent applications to understand context of the arguments and their purpose.
 
-            - Only **Google-style docstrings** are supported for this auto-generation. For example:
+            - **Google-style docstrings** and **reST field lists** are supported for this auto-generation. From reST
+            fields, `:param`, `:parameter`, `:arg`, `:argument`, `:key` and `:keyword` are read as parameter
+            descriptions and `:returns:` or `:return:` as the return description; `:type`, `:rtype:` and `:raises` are
+            ignored, and so is any other field that follows a field; an unknown field before the first field stays in
+            the description. `Epytext` and `Numpydoc` style docstrings are not supported. For example:
             ```python
             def my_function(a: int, b: str) -> float:
                 \"\"\"
@@ -341,9 +345,9 @@ class DatabricksFunctionClient(BaseFunctionClient):
                 \"\"\"
                 return a + len(b)
             ```
-            - If docstrings do not conform to Google-style for specifying arguments descriptions, parameter descriptions
-             will default to `"Parameter <name>"`, and no further information will be provided in the function comment
-             for the given parameter.
+            - If docstrings do not use Google-style or reST field lists for specifying argument descriptions, parameter
+             descriptions will default to `"Parameter <name>"`, and no further information will be provided in the
+             function comment for the given parameter.
 
             For examples of Google docstring guidelines, see
             [this link](https://sphinxcontrib-napoleon.readthedocs.io/en/latest/example_google.html)
@@ -399,9 +403,9 @@ class DatabricksFunctionClient(BaseFunctionClient):
             defined with `async def`, or a `functools.wraps` wrapper around one, raises a `ValueError`.
 
         **Function Metadata**:
-        - Docstrings (if provided and Google-style) will automatically be included as detailed descriptions for
-        function parameters as well as for the function itself, enhancing the discoverability of the utility of your
-        UC function.
+        - Docstrings (if provided in Google-style or reST field list format) will automatically be included as detailed
+        descriptions for function parameters as well as for the function itself, enhancing the discoverability of the
+        utility of your UC function.
 
         **Example**:
         ```python

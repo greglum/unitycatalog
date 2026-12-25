@@ -1,4 +1,5 @@
 import re
+import textwrap
 from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
@@ -60,6 +61,7 @@ def parse_docstring(docstring: str) -> DocstringInfo:
 def _split_docstring_sections(docstring: str) -> dict[str, list[str]]:
     """Splits the docstring into sections: description, args, and returns."""
     lines = docstring.strip().splitlines()
+    lines[1:] = textwrap.dedent("\n".join(lines[1:])).splitlines()
     sections: dict[str, list[str]] = {"description": [], "args": [], "returns": []}
     current_section: Optional[str] = "description"
     in_google_section = False
@@ -94,6 +96,11 @@ def _split_docstring_sections(docstring: str) -> dict[str, list[str]]:
         if field_indent is None and indent > base_indent:
             # An indented block in the description, such as a literal block, holds no fields.
             sections["description"].append(line)
+            continue
+        if field_indent is not None and indent > field_indent:
+            # A deeper line, even one that looks like a field, is the body of the current field.
+            if current_section is not None:
+                sections[current_section].append(line)
             continue
 
         if param_match := _RST_PARAM_PATTERN.match(stripped_line):

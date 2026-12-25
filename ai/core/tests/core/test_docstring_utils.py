@@ -493,6 +493,49 @@ def test_parse_docstring_rst_missing_description():
                 returns=None,
             ),
         ),
+        (
+            # A deeper line inside a field body is part of that body, even if it looks like a field.
+            """
+            Run a job.
+
+            :param mode: The mode. Accepted values:
+                :fast: skip validation
+                Defaults to fast.
+            :param retries: Retry count.
+            """,
+            DocstringInfo(
+                description="Run a job.",
+                params={
+                    "mode": "The mode. Accepted values: :fast: skip validation Defaults to fast.",
+                    "retries": "Retry count.",
+                },
+                returns=None,
+            ),
+        ),
+        (
+            # A field-like line indented inside an ignored directive stays skipped.
+            """
+            Run a job.
+
+            :raises ValueError: When invalid:
+                :param x: inner text
+            :param y: Retry count.
+            """,
+            DocstringInfo(
+                description="Run a job.",
+                params={"y": "Retry count."},
+                returns=None,
+            ),
+        ),
+        (
+            # A raw docstring that starts with a field reads its indented lines as siblings.
+            ":param x: First.\n    :param y: Second.\n\n    Describe both inputs.",
+            DocstringInfo(
+                description="Describe both inputs.",
+                params={"x": "First.", "y": "Second."},
+                returns=None,
+            ),
+        ),
     ],
 )
 def test_parse_docstring_rst_field_boundaries(docstring, expected):
