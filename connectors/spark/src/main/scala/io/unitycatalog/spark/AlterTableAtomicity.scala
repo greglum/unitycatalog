@@ -16,29 +16,54 @@
 
 package io.unitycatalog.spark
 
+import scala.util.control.NonFatal
+
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.connector.catalog.{TableCatalog, TableChange}
 
 /**
- * Keeps one `alterTable` call all-or-nothing. The Delta catalog commits each group of changes on
- * its own (properties, location, added columns, and so on), so a group that fails would leave the
- * groups before it applied. The one mixed call Delta commits at once is REPLACE COLUMNS: it drops
- * every top-level column and adds the new ones.
+ * Rejects mixed change groups that Delta would execute separately. The Delta catalog commits each
+ * group of changes on its own (properties, location, added columns, and so on), so a group that
+ * fails would leave the groups before it applied. A single group (such as property updates or
+ * column edits) is still forwarded as-is, even when Delta performs multi-step work within it. The
+ * one mixed call Delta commits at once is REPLACE COLUMNS: it drops every top-level column and
+ * adds the new ones when safe replace is enabled on the delegate catalog's SparkSession.
  */
 private[spark] object AlterTableAtomicity {
 
   private val ReplaceColumnsSafeKey = "spark.databricks.delta.alter.replaceColumns.safe.enabled"
 
   /**
+   * Returns the `SparkSession` captured by `delegate` (such as `AbstractDeltaCatalog.spark`), or
+   * `None` when the delegate does not expose one or reading it fails.
+   */
+  def delegateSession(delegate: TableCatalog): Option[SparkSession] = {
+    if (delegate == null) return None
+    try {
+      // DeltaCatalog extends AbstractDeltaCatalog, which captures `val spark = SparkSession.active`
+      // at construction time and reads REPLACE COLUMNS config from that session.
+      delegate.getClass.getMethod("spark").invoke(delegate) match {
+        case session: SparkSession => Some(session)
+        case _ => None
+      }
+    } catch {
+      case NonFatal(_) => None
+    }
+  }
+
+  /**
    * Rejects changes that Delta would apply in more than one commit.
    *
    * @param changes the changes of one `alterTable` call
    * @param tableColumnNames the table's top-level column names, read only for a column replace
+   * @param delegateSession the SparkSession captured by the delegate catalog, or `None` if it
+   *   cannot be verified (in which case drop-and-add calls fail closed)
    * @throws UnsupportedOperationException when the changes mix groups
    */
   def validateAtomicTableChanges(
       changes: Array[TableChange],
-      tableColumnNames: => Array[String]): Unit = {
+      tableColumnNames: => Array[String],
+      delegateSession: Option[SparkSession]): Unit = {
     if (changes.length <= 1) return
     val groups = changes.map(changeGroup).toSet
     if (groups.size == 1) return
@@ -46,12 +71,17 @@ private[spark] object AlterTableAtomicity {
     val replaceHint =
       if (!isDropAndAdd) {
         ""
-      } else if (!isReplaceColumnsSafeEnabled) {
-        s" For REPLACE COLUMNS, set $ReplaceColumnsSafeKey=true."
-      } else if (dropsAllTopLevelColumns(changes, tableColumnNames)) {
-        return
       } else {
-        " REPLACE COLUMNS is applied in one commit only when every top-level column is dropped."
+        isReplaceColumnsSafeEnabled(delegateSession) match {
+          case None =>
+            s" Could not verify $ReplaceColumnsSafeKey on the delegate catalog's SparkSession."
+          case Some(false) =>
+            s" For REPLACE COLUMNS, set $ReplaceColumnsSafeKey=true."
+          case Some(true) if dropsAllTopLevelColumns(changes, tableColumnNames) =>
+            return
+          case Some(true) =>
+            " REPLACE COLUMNS is applied in one commit only when every top-level column is dropped."
+        }
       }
     val kinds = changes.map(changeKindName).distinct.mkString(", ")
     throw new UnsupportedOperationException(
@@ -79,10 +109,15 @@ private[spark] object AlterTableAtomicity {
     case _ => new Object
   }
 
-  private def isReplaceColumnsSafeEnabled: Boolean =
-    SparkSession.getActiveSession
-      .orElse(SparkSession.getDefaultSession)
-      .exists(_.sessionState.conf.getConfString(ReplaceColumnsSafeKey, "true").toBoolean)
+  private def isReplaceColumnsSafeEnabled(
+      delegateSession: Option[SparkSession]): Option[Boolean] =
+    delegateSession.flatMap { session =>
+      try {
+        Some(session.sessionState.conf.getConfString(ReplaceColumnsSafeKey, "true").toBoolean)
+      } catch {
+        case NonFatal(_) => None
+      }
+    }
 
   /**
    * True when every top-level column of the table is dropped, which is what Delta requires to

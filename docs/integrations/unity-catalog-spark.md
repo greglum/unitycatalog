@@ -960,6 +960,24 @@ Rename Table
     name in UC: its ID, data, and storage location stay the same. On Spark 4.2 and later,
     `ALTER VIEW ... RENAME TO` renames a view the same way.
 
+### Alter Table
+
+`UCSingleCatalog.alterTable` rejects a single `ALTER TABLE` call that mixes different kinds of
+`TableChange` operations (for example setting a table property and adding or updating a column in
+one call), because Delta executes each kind as a separate commit and a later failure would leave
+earlier commits applied. Apply each kind of change in its own `ALTER TABLE` statement.
+
+One mixed form is allowed: `REPLACE COLUMNS` (dropping every top-level column and adding the
+replacement columns), when `spark.databricks.delta.alter.replaceColumns.safe.enabled` is `true`
+on the delegate catalog's `SparkSession`. If that flag is `false`, if any top-level column is
+kept (including when only a nested struct field is deleted), or if the delegate catalog's session
+cannot be verified, the call is rejected.
+
+This check prevents multi-commit mixed calls across groups, but it does not guarantee strict
+all-or-nothing execution within a single group: for example, a single `SetProperty` call that
+sets multiple properties can still perform backfill or column-mapping work before failing on a
+later property. `ALTER TABLE ... RENAME COLUMN` is also not supported yet.
+
 Drop Table
 
 === "Spark SQL"

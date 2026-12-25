@@ -219,6 +219,7 @@ public class UCSingleCatalogStagingTableTest {
     Table result = catalog.alterTable(IDENT, new TableChange[] {change});
 
     verify(mockDelegate).alterTable(IDENT, change);
+    verify(mockDelegate, never()).loadTable(any());
     assertThat(result).isSameAs(table);
   }
 
@@ -251,6 +252,12 @@ public class UCSingleCatalogStagingTableTest {
               TableChange.addColumn(new String[] {"other_col"}, DataTypes.StringType)
             }),
         Arguments.of(
+            "two DeleteColumn including nested",
+            new TableChange[] {
+              TableChange.deleteColumn(id, false),
+              TableChange.deleteColumn(new String[] {"s", "a"}, false)
+            }),
+        Arguments.of(
             "column changes",
             new TableChange[] {
               TableChange.updateColumnType(id, DataTypes.LongType),
@@ -271,11 +278,14 @@ public class UCSingleCatalogStagingTableTest {
     catalog.alterTable(IDENT, changes);
 
     verify(mockDelegate).alterTable(IDENT, changes);
+    verify(mockDelegate, never()).loadTable(any());
   }
 
   private static Stream<Arguments> mixedAlterTableChanges() {
     TableChange setProperty = TableChange.setProperty("k", "v");
-    String replaceSafeHint = "spark.databricks.delta.alter.replaceColumns.safe.enabled=true";
+    String unverifiableSessionHint =
+        "Could not verify spark.databricks.delta.alter.replaceColumns.safe.enabled "
+            + "on the delegate catalog's SparkSession.";
     return Stream.of(
         Arguments.of(
             "SetProperty and AddColumn",
@@ -300,15 +310,15 @@ public class UCSingleCatalogStagingTableTest {
               TableChange.setProperty(TableCatalog.PROP_LOCATION, NEW_LOCATION), setProperty
             }),
         Arguments.of(
-            "DeleteColumn and AddColumn that keep a column",
-            replaceSafeHint,
+            "DeleteColumn and AddColumn without a delegate SparkSession",
+            unverifiableSessionHint,
             new TableChange[] {
               TableChange.deleteColumn(new String[] {"id"}, false),
               TableChange.addColumn(new String[] {"c"}, DataTypes.IntegerType)
             }),
         Arguments.of(
-            "REPLACE COLUMNS without a SparkSession",
-            replaceSafeHint,
+            "REPLACE COLUMNS without a delegate SparkSession",
+            unverifiableSessionHint,
             new TableChange[] {
               TableChange.deleteColumn(new String[] {"id"}, false),
               TableChange.deleteColumn(new String[] {"name"}, false),
@@ -327,6 +337,7 @@ public class UCSingleCatalogStagingTableTest {
         .hasMessageContaining("Apply each kind in its own ALTER TABLE.")
         .hasMessageContaining(expectedMessagePart);
     verify(mockDelegate, never()).alterTable(eq(IDENT), any(TableChange[].class));
+    verify(mockDelegate, never()).loadTable(any());
   }
 
   private void mockTableWithColumns(String... names) throws Exception {
