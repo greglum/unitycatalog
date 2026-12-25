@@ -144,7 +144,7 @@ tool_messages = generate_tool_call_messages(
 tool_response = anthropic_client.messages.create(
     model="claude-3-5-sonnet-20240620",
     max_tokens_to_sample=1024,
-    tools=tools,
+    tools=toolkit.tools,
     messages=tool_messages,
 )
 

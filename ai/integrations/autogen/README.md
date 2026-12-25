@@ -129,7 +129,7 @@ def temp_c_to_f(celsius: Annotated[str, "Temperature in Celsius"]) -> float:
 
 # Create UC functions
 function_info_temp_c_to_f = client.create_python_function(
-    func=TempCtoF,
+    func=temp_c_to_f,
     catalog=CATALOG,
     schema=SCHEMA
 )
@@ -156,7 +156,7 @@ from unitycatalog.ai.autogen.toolkit import UCFunctionToolkit
 # Use the full function names in 'catalog.schema.function_name' format
 function_names = [
     f"{CATALOG}.{SCHEMA}.get_temperature",
-    f"{CATALOG}.{SCHEMA}.TempCtoF"]
+    f"{CATALOG}.{SCHEMA}.temp_c_to_f"]
 
 toolkit = UCFunctionToolkit(function_names=function_names,
                             client=client)

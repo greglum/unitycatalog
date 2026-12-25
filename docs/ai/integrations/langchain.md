@@ -115,7 +115,7 @@ print(result)  # Outputs: 2
 ### Using the tool in a LangChain Agent
 
 ``` python
-from langchain.agents import AgentExecutor, create_tool_agent
+from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain.llms import OpenAI
 from langchain.prompts import ChatPromptTemplate
 
