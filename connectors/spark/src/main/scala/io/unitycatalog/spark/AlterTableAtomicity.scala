@@ -16,7 +16,6 @@
 
 package io.unitycatalog.spark
 
-import scala.util.control.NonFatal
 
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.connector.catalog.{TableCatalog, TableChange}
@@ -35,7 +34,7 @@ private[spark] object AlterTableAtomicity {
 
   /**
    * Returns the `SparkSession` captured by `delegate` (such as `AbstractDeltaCatalog.spark`), or
-   * `None` when the delegate does not expose one or reading it fails.
+   * `None` when the delegate does not expose one.
    */
   def delegateSession(delegate: TableCatalog): Option[SparkSession] = {
     if (delegate == null) return None
@@ -47,7 +46,8 @@ private[spark] object AlterTableAtomicity {
         case _ => None
       }
     } catch {
-      case NonFatal(_) => None
+      // A delegate that is not a Delta catalog has no `spark` member. Any other error is real.
+      case _: NoSuchMethodException => None
     }
   }
 
@@ -111,13 +111,8 @@ private[spark] object AlterTableAtomicity {
 
   private def isReplaceColumnsSafeEnabled(
       delegateSession: Option[SparkSession]): Option[Boolean] =
-    delegateSession.flatMap { session =>
-      try {
-        Some(session.sessionState.conf.getConfString(ReplaceColumnsSafeKey, "true").toBoolean)
-      } catch {
-        case NonFatal(_) => None
-      }
-    }
+    delegateSession.map(
+      _.sessionState.conf.getConfString(ReplaceColumnsSafeKey, "true").toBoolean)
 
   /**
    * True when every top-level column of the table is dropped, which is what Delta requires to
