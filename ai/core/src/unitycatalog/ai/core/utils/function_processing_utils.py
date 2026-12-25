@@ -193,6 +193,33 @@ def construct_original_function_name(tool_name: str) -> str:
     return ".".join(parts)
 
 
+def parse_tool_call_arguments(
+    arguments: str, *, tool_call_id: str, function_name: str
+) -> Dict[str, Any]:
+    """
+    Parse a tool call's JSON arguments string and ensure it decodes to a JSON object.
+
+    Args:
+        arguments: Raw JSON string from a tool call.
+        tool_call_id: Identifier of the tool call, included in validation errors.
+        function_name: Function name from the tool call, included in validation errors.
+
+    Returns:
+        Parsed argument dictionary.
+
+    Raises:
+        json.JSONDecodeError: If ``arguments`` is not valid JSON.
+        ValueError: If ``arguments`` does not decode to a JSON object.
+    """
+    parsed = json.loads(arguments)
+    if not isinstance(parsed, dict):
+        raise ValueError(
+            f"Tool call '{tool_call_id}' for function '{function_name}' "
+            f"must have JSON object arguments, got {type(parsed).__name__}."
+        )
+    return parsed
+
+
 def process_function_names(
     function_names: List[str],
     tools_dict: Dict[str, Any],

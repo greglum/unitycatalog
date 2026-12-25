@@ -4,7 +4,10 @@ from typing import Any, Dict, List, Optional
 from openai.types.chat.chat_completion import ChatCompletion
 from unitycatalog.ai.core.base import BaseFunctionClient
 from unitycatalog.ai.core.utils.client_utils import validate_or_set_default_client
-from unitycatalog.ai.core.utils.function_processing_utils import construct_original_function_name
+from unitycatalog.ai.core.utils.function_processing_utils import (
+    construct_original_function_name,
+    parse_tool_call_arguments,
+)
 from unitycatalog.ai.core.utils.validation_utils import mlflow_tracing_enabled
 
 
@@ -46,12 +49,11 @@ def generate_tool_call_messages(
         # effects of earlier ones.
         parsed_tool_calls = []
         for tool_call in tool_calls:
-            arguments = json.loads(tool_call.function.arguments)
-            if not isinstance(arguments, dict):
-                raise ValueError(
-                    f"Tool call '{tool_call.id}' for function '{tool_call.function.name}' "
-                    f"must have JSON object arguments, got {type(arguments).__name__}."
-                )
+            arguments = parse_tool_call_arguments(
+                tool_call.function.arguments,
+                tool_call_id=tool_call.id,
+                function_name=tool_call.function.name,
+            )
             parsed_tool_calls.append((tool_call, arguments))
         for tool_call, arguments in parsed_tool_calls:
             func_name = construct_original_function_name(tool_call.function.name)

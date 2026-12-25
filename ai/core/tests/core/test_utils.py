@@ -25,6 +25,7 @@ from unitycatalog.ai.core.utils.function_processing_utils import (
     _execute_uc_function_with_retriever_tracing,
     generate_function_input_params_schema,
     param_info_to_pydantic_type,
+    parse_tool_call_arguments,
     process_function_names,
     process_function_parameter_defaults,
     to_tool_call_parameters,
@@ -47,6 +48,32 @@ def test_full_function_name():
 
     with pytest.raises(ValueError, match=r"Invalid function name"):
         FullFunctionName.validate_full_function_name("catalog.schema.function.extra")
+
+
+def test_parse_tool_call_arguments():
+    assert parse_tool_call_arguments(
+        '{"x": 1}', tool_call_id="call_1", function_name="cat__sch__fn"
+    ) == {"x": 1}
+    assert (
+        parse_tool_call_arguments("{}", tool_call_id="call_1", function_name="cat__sch__fn") == {}
+    )
+
+    for raw, type_name in [
+        ("null", "NoneType"),
+        ("[]", "list"),
+        ("0", "int"),
+        ("false", "bool"),
+        ('""', "str"),
+    ]:
+        expected = (
+            f"Tool call 'call_1' for function 'cat__sch__fn' "
+            f"must have JSON object arguments, got {type_name}."
+        )
+        with pytest.raises(ValueError, match=f"^{re.escape(expected)}$"):
+            parse_tool_call_arguments(raw, tool_call_id="call_1", function_name="cat__sch__fn")
+
+    with pytest.raises(json.JSONDecodeError):
+        parse_tool_call_arguments("{not json", tool_call_id="call_1", function_name="cat__sch__fn")
 
 
 def test_column_type_to_python_type_errors():

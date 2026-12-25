@@ -1,6 +1,7 @@
 import copy
 import datetime
 import json
+import re
 from unittest.mock import Mock
 
 import pytest
@@ -238,6 +239,55 @@ def test_extract_tool_call_data_multiple_choices_multiple_tools(
             assert tool_call.function_name == expected["function_name"]
             assert tool_call.arguments == expected["arguments"]
             assert tool_call.tool_call_id == expected["tool_call_id"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "type_name"),
+    [("null", "NoneType"), ("[]", "list"), ("0", "int"), ("false", "bool"), ('""', "str")],
+)
+def test_generate_tool_call_messages_rejects_non_object_arguments(
+    mock_message_multiple_tools, mock_client, dummy_history, arguments, type_name
+):
+    mock_message_multiple_tools.choices[0].message.tool_calls[1] = ChatCompletionMessageToolCall(
+        function=Function(arguments=arguments, name="main__default__second_func"),
+        id="call_invalid",
+        type="function",
+    )
+    expected_msg = (
+        f"Tool call 'call_invalid' for function 'main__default__second_func' "
+        f"must have JSON object arguments, got {type_name}."
+    )
+
+    with pytest.raises(ValueError, match=f"^{re.escape(expected_msg)}$"):
+        extract_tool_call_data(response=mock_message_multiple_tools)
+
+    with pytest.raises(ValueError, match=f"^{re.escape(expected_msg)}$"):
+        generate_tool_call_messages(
+            response=mock_message_multiple_tools,
+            conversation_history=dummy_history,
+            client=mock_client,
+        )
+
+    mock_client.execute_function.assert_not_called()
+
+
+def test_generate_tool_call_messages_rejects_invalid_json_before_executing(
+    mock_message_multiple_tools, mock_client, dummy_history
+):
+    mock_message_multiple_tools.choices[0].message.tool_calls[1] = ChatCompletionMessageToolCall(
+        function=Function(arguments="{not json", name="main__default__second_func"),
+        id="call_invalid",
+        type="function",
+    )
+
+    with pytest.raises(json.JSONDecodeError):
+        generate_tool_call_messages(
+            response=mock_message_multiple_tools,
+            conversation_history=dummy_history,
+            client=mock_client,
+        )
+
+    mock_client.execute_function.assert_not_called()
 
 
 def test_tool_call_data_execute(mock_client):

@@ -1,4 +1,3 @@
-import json
 from typing import Any, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -8,6 +7,7 @@ from unitycatalog.ai.core.client import BaseFunctionClient
 from unitycatalog.ai.core.utils.client_utils import validate_or_set_default_client
 from unitycatalog.ai.core.utils.function_processing_utils import (
     construct_original_function_name,
+    parse_tool_call_arguments,
 )
 
 # The text fields of each OpenAI tool call type: a function call, or a custom tool call.
@@ -125,7 +125,11 @@ def _extract_tool_call_data_from_choice(choice: Choices) -> list[ToolCallData]:
                     tool_calls_data.append(
                         ToolCallData(
                             function_name=construct_original_function_name(tool_call.function.name),
-                            arguments=json.loads(tool_call.function.arguments),
+                            arguments=parse_tool_call_arguments(
+                                tool_call.function.arguments,
+                                tool_call_id=tool_call.id,
+                                function_name=tool_call.function.name,
+                            ),
                             tool_call_id=tool_call.id,
                         )
                     )
@@ -144,6 +148,10 @@ def extract_tool_call_data(response: Message) -> list[list[ToolCallData]]:
     Returns:
         list[list[ToolCallData]]: A list of ToolCallData objects containing function names,
         arguments, and tool use IDs.
+
+    Raises:
+        json.JSONDecodeError: If a tool call's arguments are not valid JSON.
+        ValueError: If a tool call's arguments are not a JSON object.
     """
     return [_extract_tool_call_data_from_choice(choice) for choice in response.choices or []]
 
@@ -180,6 +188,12 @@ def generate_tool_call_messages(
     Returns:
         A list of messages containing the assistant message and the function call results.
         The result of a function that failed is the JSON of its execution result, with the error.
+
+    Raises:
+        json.JSONDecodeError: If a tool call's arguments are not valid JSON. Raised before any
+            function in the response runs.
+        ValueError: If the conversation history format is invalid or a tool call's arguments
+            are not a JSON object. Raised before any function in the response runs.
     """
     client = validate_or_set_default_client(client)
     if isinstance(conversation_history, dict):
