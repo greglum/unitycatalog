@@ -805,7 +805,7 @@ public class SdkDeltaCommitsCRUDTest extends BaseTableCRUDTestEnv {
    */
   private void checkCommitSchemaWithoutColumns() throws Exception {
     TableInfo before = tableOperations.getTable(TestUtils.TABLE_FULL_NAME);
-    assertThat(before.getColumns().isEmpty()).isFalse();
+    assertThat(before.getColumns().isEmpty()).as("the table has no columns to lose").isFalse();
     ObjectMapper mapper = JsonUtils.getInstance();
     List<String> metadataWithoutColumns =
         List.of(
@@ -813,13 +813,13 @@ public class SdkDeltaCommitsCRUDTest extends BaseTableCRUDTestEnv {
             "{\"description\":\"new comment\",\"schema\":{\"columns\":null}}",
             "{\"description\":\"new comment\",\"schema\":{\"columns\":[]}}",
             "{\"schema\":{\"columns\":[]}}",
-            "{\"properties\":{\"properties\":{\"io.unitycatalog.tableId\":\"TABLE_ID\"}},"
-                + "\"schema\":{\"columns\":[]}}");
+            "{\"properties\":{\"properties\":{\"%s\":\"%s\"}},\"schema\":{\"columns\":[]}}"
+                .formatted(TableProperties.UC_TABLE_ID, tableInfo.getTableId()));
     for (String metadata : metadataWithoutColumns) {
       ObjectNode commit =
           mapper.valueToTree(
               createCommitObject(tableInfo.getTableId(), 1L, tableInfo.getStorageLocation()));
-      commit.set("metadata", mapper.readTree(metadata.replace("TABLE_ID", tableInfo.getTableId())));
+      commit.set("metadata", mapper.readTree(metadata));
 
       HttpResponse<String> response =
           TestUtils.sendRawJsonPost(
@@ -1252,6 +1252,8 @@ public class SdkDeltaCommitsCRUDTest extends BaseTableCRUDTestEnv {
 
   @Test
   public void testCommitWithMetadata() throws ApiException {
+    List<ColumnInfo> originalColumns =
+        tableOperations.getTable(TestUtils.TABLE_FULL_NAME).getColumns();
     // Commit with metadata properties
     Map<String, String> properties1 = new HashMap<>();
     properties1.put(TableProperties.UC_TABLE_ID, tableInfo.getTableId());
@@ -1274,6 +1276,7 @@ public class SdkDeltaCommitsCRUDTest extends BaseTableCRUDTestEnv {
         tableInfo.getTableId(), updatedTable1.getProperties().get(TableProperties.UC_TABLE_ID));
     assertEquals("customValue", updatedTable1.getProperties().get("customProperty"));
     assertEquals("enabled", updatedTable1.getProperties().get("delta.feature.test"));
+    assertEquals(originalColumns, updatedTable1.getColumns());
 
     // Commit again with only a description change
     commit =
@@ -1285,7 +1288,7 @@ public class SdkDeltaCommitsCRUDTest extends BaseTableCRUDTestEnv {
     TableInfo updatedTable2 = tableOperations.getTable(TestUtils.TABLE_FULL_NAME);
     assertEquals("Updated table description via commit", updatedTable2.getComment());
     assertEquals(updatedTable1.getProperties(), updatedTable2.getProperties());
-    assertEquals(updatedTable1.getColumns(), updatedTable2.getColumns());
+    assertEquals(originalColumns, updatedTable2.getColumns());
 
     ColumnInfo newColumn1 =
         new ColumnInfo()
