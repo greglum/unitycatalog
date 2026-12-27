@@ -913,9 +913,10 @@ public class IcebergRestCatalogService extends AuthorizedService implements Regi
       }
       throw e;
     }
-    SchemaInfo schemaInfo =
-        schemaRepository.getSchema(tableInfo.getCatalogName() + "." + tableInfo.getSchemaName());
+    // A managed create is already stored. A concurrent rename can make its old schema name stale.
     if (tableType == TableType.EXTERNAL) {
+      SchemaInfo schemaInfo =
+          schemaRepository.getSchema(tableInfo.getCatalogName() + "." + tableInfo.getSchemaName());
       initializeHierarchicalAuthorization(tableInfo.getTableId(), schemaInfo.getSchemaId());
     }
 

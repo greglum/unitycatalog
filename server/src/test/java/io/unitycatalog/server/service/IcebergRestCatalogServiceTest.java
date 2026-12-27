@@ -1299,6 +1299,27 @@ public class IcebergRestCatalogServiceTest {
   }
 
   @Test
+  public void managedStagedCreateReturnsStoredMetadataIfTheSchemaIsRenamed() {
+    String location = "s3://bucket/__unitystorage/tables/" + UUID.randomUUID();
+    TableMetadata staged =
+        TableMetadata.newTableMetadata(SCHEMA, PartitionSpec.unpartitioned(), location, Map.of());
+    UpdateTableRequest commit =
+        new UpdateTableRequest(
+            List.of(new UpdateRequirement.AssertTableDoesNotExist()), staged.changes());
+    when(tableRepository.createTableForIceberg(any(), any()))
+        .thenReturn(new TableInfo().catalogName("cat").schemaName("ns").storageLocation(location));
+    when(schemaRepository.getSchema("cat.ns"))
+        .thenThrow(new BaseException(ErrorCode.SCHEMA_NOT_FOUND, "Schema was renamed"));
+
+    LoadTableResponse response = service.updateTable("cat", "ns", "tbl", commit);
+
+    NormalizedURL written = NormalizedURL.from(response.metadataLocation());
+    verify(metadataService)
+        .writeTableMetadata(any(), eq(written), eq(NormalizedURL.from(location)));
+    verify(tableRepository).createTableForIceberg(any(), eq(written));
+  }
+
+  @Test
   public void loadTableOfStoredMetadataIcebergRejectsIsAServerError() {
     when(tableRepository.getIcebergTableState("cat", "ns", "tbl"))
         .thenReturn(
