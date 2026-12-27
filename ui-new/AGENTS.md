@@ -95,6 +95,6 @@ testing with auth disabled.
 ## Checks before pushing
 
 ```bash
-cd ui-new/web && bun run typecheck && bun run test:coverage && bun run build
-cd ui-new/server && cargo test && cargo fmt --check
+(cd ui-new/web && bun run typecheck && bun run test:coverage && bun run build)
+(cd ui-new/server && cargo test && cargo fmt --check)
 ```

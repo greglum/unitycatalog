@@ -38,7 +38,8 @@ Run the server, CLI, and UI locally:
 ```bash
 build/sbt package
 bin/start-uc-server            # starts the server on localhost
-bin/uc table list           # exercise the CLI against it
+# In another terminal, from the repository root
+bin/uc table list --catalog unity --schema default
 cd ui && bun install && bun run start
 ```
 
