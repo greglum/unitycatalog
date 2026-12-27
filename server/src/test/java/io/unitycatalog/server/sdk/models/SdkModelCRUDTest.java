@@ -68,6 +68,20 @@ public class SdkModelCRUDTest extends BaseModelCRUDTest {
             CATALOG_NAME2 + "." + SCHEMA_NAME2 + "." + MODEL_NAME,
             CATALOG_NAME + "." + SCHEMA_NAME + ".uc_testmodel_two");
 
+    var stats = hibernateConfigurator.getSessionFactory().getStatistics();
+    boolean enabled = stats.isStatisticsEnabled();
+    stats.setStatisticsEnabled(true);
+    try {
+      long before = stats.getPrepareStatementCount();
+      ListRegisteredModelsResponse all = listAllModels(100, null);
+      assertThat(collectFullNames(all))
+          .containsExactlyElementsOf(collectFullNames(firstPage, secondPage, thirdPage));
+      // One query for the page and one for its schemas and catalogs.
+      assertThat(stats.getPrepareStatementCount() - before).isLessThanOrEqualTo(2L);
+    } finally {
+      stats.setStatisticsEnabled(enabled);
+    }
+
     TestUtils.assertApiException(
         () -> listAllModels(-1, null),
         ErrorCode.INVALID_ARGUMENT,

@@ -98,6 +98,25 @@ public class ModelRepository {
     return query.getResultList(); // Returns null if no result is found
   }
 
+  private static void loadModelParents(Session session, List<RegisteredModelInfoDAO> models) {
+    if (models.isEmpty()) {
+      return;
+    }
+    // Load the page's parents into this session so getCatalogAndSchemaNames can reuse them
+    // while retaining its errors for a missing schema or catalog.
+    session
+        .createQuery(
+            """
+            SELECT s, c FROM SchemaInfoDAO s
+            JOIN CatalogInfoDAO c ON s.catalogId = c.id
+            WHERE s.id IN :ids
+            """,
+            Object[].class)
+        .setParameterList(
+            "ids", models.stream().map(RegisteredModelInfoDAO::getSchemaId).distinct().toList())
+        .list();
+  }
+
   public ModelVersionInfoDAO getModelVersionDao(Session session, UUID modelId, Long version) {
     String hql =
         "FROM ModelVersionInfoDAO t WHERE t.registeredModelId = :registeredModelId AND t.version ="
@@ -305,6 +324,7 @@ public class ModelRepository {
           LOGGER.info("Listing all registered models in the metastore.");
           List<RegisteredModelInfoDAO> registeredModelInfoDAOList =
               getAllRegisteredModelsDao(session, pageToken, maxResults);
+          loadModelParents(session, registeredModelInfoDAOList);
           // Model names are not unique across the metastore, so this branch pages by id, not name.
           String nextPageToken = getNextPageTokenById(registeredModelInfoDAOList, maxResults);
           List<RegisteredModelInfo> result = new ArrayList<>();
