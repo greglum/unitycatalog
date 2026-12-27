@@ -27,6 +27,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from xml.etree import ElementTree
@@ -349,12 +350,14 @@ def update_durations(results):
                     except (IndexError, ValueError):
                         continue
         durations.update({suite: seconds for suite, seconds, _, _ in results})
-        os.makedirs(os.path.dirname(DURATIONS_FILE), exist_ok=True)
-        # Write a temp file and rename it, so an interrupted write cannot damage the file.
-        partial = DURATIONS_FILE + ".tmp"
-        with open(partial, "w", newline="") as f:
-            csv.writer(f).writerows(sorted(durations.items(), key=lambda kv: -kv[1]))
-        os.replace(partial, DURATIONS_FILE)
+        directory = os.path.dirname(DURATIONS_FILE)
+        os.makedirs(directory, exist_ok=True)
+        # Each run publishes a complete snapshot, even if another run finishes at the same time.
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            partial = os.path.join(tmp, "durations.csv")
+            with open(partial, "w", newline="") as f:
+                csv.writer(f).writerows(sorted(durations.items(), key=lambda kv: -kv[1]))
+            os.replace(partial, DURATIONS_FILE)
     except (OSError, ValueError) as e:
         print(f"Warning: could not update {DURATIONS_FILE}: {e}")
 

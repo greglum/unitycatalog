@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
+from unittest.mock import patch
 from xml.etree import ElementTree
 
 
@@ -79,7 +80,16 @@ def check_durations_file(run_tests) -> None:
         durations.write_text("a.Old,3.0\nb.Trunc,\n")
         run_tests.DURATIONS_FILE = str(durations)
         try:
-            run_tests.update_durations([("c.New", 2.0, 1, [])])
+            replace = os.replace
+
+            def finish_other_run(src, dst):
+                # Another run publishes its own file while ours is ready to rename.
+                with patch.object(os, "replace", replace):
+                    run_tests.update_durations([("d.Other", 1.0, 1, [])])
+                replace(src, dst)
+
+            with patch.object(os, "replace", finish_other_run):
+                run_tests.update_durations([("c.New", 2.0, 1, [])])
         finally:
             run_tests.DURATIONS_FILE = saved
         assert durations.read_text().splitlines() == ["a.Old,3.0", "c.New,2.0"], (
