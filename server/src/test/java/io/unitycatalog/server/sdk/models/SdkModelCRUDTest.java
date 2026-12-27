@@ -77,7 +77,13 @@ public class SdkModelCRUDTest extends BaseModelCRUDTest {
       assertThat(collectFullNames(all))
           .containsExactlyElementsOf(collectFullNames(firstPage, secondPage, thirdPage));
       // One query for the page and one for its schemas and catalogs.
-      assertThat(stats.getPrepareStatementCount() - before).isLessThanOrEqualTo(2L);
+      assertThat(stats.getPrepareStatementCount() - before).isEqualTo(2L);
+
+      long beforeEmpty = stats.getPrepareStatementCount();
+      ListRegisteredModelsResponse emptyPage = listAllModels(1, thirdPage.getNextPageToken());
+      assertThat(emptyPage.getRegisteredModels()).isEmpty();
+      assertThat(emptyPage.getNextPageToken()).isNull();
+      assertThat(stats.getPrepareStatementCount() - beforeEmpty).isEqualTo(1L);
     } finally {
       stats.setStatisticsEnabled(enabled);
     }
