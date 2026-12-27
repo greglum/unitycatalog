@@ -913,7 +913,8 @@ public class IcebergRestCatalogService extends AuthorizedService implements Regi
       }
       throw e;
     }
-    // A managed create is already stored. A concurrent rename can make its old schema name stale.
+    // Managed creates reuse the staging table ID, whose owner and schema link are already set up;
+    // skipping the lookup avoids failing after commit if the schema or catalog was renamed.
     if (tableType == TableType.EXTERNAL) {
       SchemaInfo schemaInfo =
           schemaRepository.getSchema(tableInfo.getCatalogName() + "." + tableInfo.getSchemaName());

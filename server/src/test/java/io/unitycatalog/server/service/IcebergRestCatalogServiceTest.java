@@ -1298,25 +1298,60 @@ public class IcebergRestCatalogServiceTest {
     verify(tableRepository, never()).createTableForIceberg(any(), any());
   }
 
-  @Test
-  public void managedStagedCreateReturnsStoredMetadataIfTheSchemaIsRenamed() {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  public void managedCreateReturnsStoredMetadataIfTheSchemaIsRenamed(boolean staged) {
     String location = "s3://bucket/__unitystorage/tables/" + UUID.randomUUID();
-    TableMetadata staged =
-        TableMetadata.newTableMetadata(SCHEMA, PartitionSpec.unpartitioned(), location, Map.of());
-    UpdateTableRequest commit =
-        new UpdateTableRequest(
-            List.of(new UpdateRequirement.AssertTableDoesNotExist()), staged.changes());
+    String stagingId = UUID.randomUUID().toString();
+    UUID schemaId = UUID.randomUUID();
     when(tableRepository.createTableForIceberg(any(), any()))
-        .thenReturn(new TableInfo().catalogName("cat").schemaName("ns").storageLocation(location));
+        .thenReturn(
+            new TableInfo()
+                .tableId(stagingId)
+                .catalogName("cat")
+                .schemaName("ns")
+                .storageLocation(location));
     when(schemaRepository.getSchema("cat.ns"))
         .thenThrow(new BaseException(ErrorCode.SCHEMA_NOT_FOUND, "Schema was renamed"));
 
-    LoadTableResponse response = service.updateTable("cat", "ns", "tbl", commit);
+    LoadTableResponse response;
+    if (staged) {
+      TableMetadata stagedMeta =
+          TableMetadata.newTableMetadata(SCHEMA, PartitionSpec.unpartitioned(), location, Map.of());
+      UpdateTableRequest commit =
+          new UpdateTableRequest(
+              List.of(new UpdateRequirement.AssertTableDoesNotExist()), stagedMeta.changes());
+      response = service.updateTable("cat", "ns", "tbl", commit);
+    } else {
+      when(stagingTableRepository.createStagingTable(any(), eq(StorageLimits.Extent.ICEBERG_TABLE)))
+          .thenReturn(new StagingTableInfo().id(stagingId).stagingLocation(location));
+      when(schemaRepository.getSchemaIdOrThrow("cat", "ns")).thenReturn(schemaId);
+      when(tableConfigService.getTableConfig(
+              eq(NormalizedURL.from(location)), eq(READ_WRITE), any()))
+          .thenReturn(Map.of());
+      CreateTableRequest request =
+          CreateTableRequest.builder().withName("tbl").withSchema(SCHEMA).build();
+      response = service.createTable("cat", "ns", request);
+    }
 
     NormalizedURL written = NormalizedURL.from(response.metadataLocation());
+    ArgumentCaptor<TableMetadata> writtenMetadata = ArgumentCaptor.forClass(TableMetadata.class);
     verify(metadataService)
-        .writeTableMetadata(any(), eq(written), eq(NormalizedURL.from(location)));
+        .writeTableMetadata(
+            writtenMetadata.capture(), eq(written), eq(NormalizedURL.from(location)));
     verify(tableRepository).createTableForIceberg(any(), eq(written));
+    assertThat(response.tableMetadata().uuid()).isEqualTo(writtenMetadata.getValue().uuid());
+    assertThat(response.tableMetadata().location()).isEqualTo(location);
+    verify(schemaRepository, never()).getSchema(any());
+    verify(metadataService, never()).deleteTableMetadata(any(), any());
+    if (staged) {
+      verifyNoInteractions(authorizer);
+    } else {
+      verify(authorizer, times(1)).loadOwner(UUID.fromString(stagingId));
+      verify(authorizer, times(1)).addHierarchyChild(schemaId, UUID.fromString(stagingId));
+      verify(authorizer, times(1)).loadOwner(any());
+      verify(authorizer, times(1)).addHierarchyChild(any(), any());
+    }
   }
 
   @Test
